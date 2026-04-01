@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=yes">
+    <title>🐱 NekoMind · Multi‑Agent AI Cat with Code Canvas</title>
+    <!-- Tailwind + Font Awesome + Inter Font -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        /* custom scroll & code blocks */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #1e1e2f; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #ff9f4a; border-radius: 10px; }
+        pre, code { font-family: 'Fira Code', monospace; }
+        .thought-card {
+            transition: all 0.2s ease;
+            border-left: 4px solid;
+        }
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+        .canvas-preview iframe { transition: 0.2s; background: white; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .glass-panel { background: rgba(30, 30, 47, 0.7); backdrop-filter: blur(4px); }
+        .message-bubble-user { background: #2d2f3e; border-radius: 24px 24px 8px 24px; }
+        .message-bubble-assistant { background: #1e1e2a; border-radius: 24px 24px 24px 8px; }
+        @media (max-width: 640px) {
+            .agent-grid { grid-template-columns: 1fr; gap: 0.75rem; }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-[#0b0b12] to-[#14141f] text-gray-200 font-sans antialiased">
+
+    <!-- MAIN APP WRAPPER -->
+    <div id="app" class="max-w-7xl mx-auto px-4 py-5 md:py-6 flex flex-col gap-5">
+        
+        <!-- HEADER + Settings Bar -->
+        <div class="flex flex-wrap justify-between items-center gap-3 bg-black/30 backdrop-blur-md rounded-2xl p-4 border border-white/10">
+            <div class="flex items-center gap-3">
+                <div class="text-4xl">🐱🧠</div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold bg-gradient-to-r from-orange-300 to-pink-400 bg-clip-text text-transparent">NekoMind · Multi‑Agent AI</h1>
+                    <p class="text-xs text-gray-400">cat council · thoughts visible · smart compression</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-2 items-center">
+                <input type="text" id="hfTokenInput" placeholder="HF Token (free)" class="bg-gray-800 text-sm rounded-xl px-3 py-2 w-40 md:w-56 border border-gray-600 focus:outline-none focus:ring-2 focus:ring-orange-400">
+                <select id="modelSelect" class="bg-gray-800 text-sm rounded-xl px-2 py-2 border border-gray-600">
+                    <option value="NousResearch/Nous-Hermes-2-Mixtral-8x7B-DPO">Mixtral 8x7B (powerful)</option>
+                    <option value="microsoft/Phi-3-mini-4k-instruct">Phi-3 mini (fast)</option>
+                    <option value="Qwen/Qwen2.5-7B-Instruct">Qwen2.5-7B (smart)</option>
+                </select>
+                <button id="saveSettingsBtn" class="bg-orange-600/80 hover:bg-orange-500 text-white text-sm px-3 py-2 rounded-xl transition"><i class="fas fa-key"></i> Save</button>
+            </div>
+        </div>
+
+        <!-- 3-COLUMN LAYOUT: CHAT | THOUGHTS | CANVAS (mobile: stacked) -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <!-- LEFT: Conversation Panel -->
+            <div class="lg:col-span-1 bg-[#0f0f17]/80 rounded-2xl border border-white/10 flex flex-col h-[65vh] lg:h-[70vh]">
+                <div class="p-3 border-b border-white/10 flex justify-between items-center">
+                    <span class="font-semibold"><i class="fas fa-comments text-orange-400 mr-2"></i>Cat Chat</span>
+                    <button id="clearChatBtn" class="text-xs text-gray-400 hover:text-red-400"><i class="fas fa-trash-alt"></i> Clear</button>
+                </div>
+                <div id="chatMessages" class="flex-1 overflow-y-auto p-3 space-y-3">
+                    <div class="text-center text-gray-500 text-sm">✨ Send a message to activate the multi‑agent cat council</div>
+                </div>
+                <div class="p-3 border-t border-white/10 flex gap-2">
+                    <textarea id="userInput" rows="1" placeholder="Ask anything, request code, or chat with the cat agents..." class="flex-1 bg-gray-800 rounded-xl px-4 py-2 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-orange-500"></textarea>
+                    <button id="sendBtn" class="bg-orange-500 hover:bg-orange-600 rounded-xl px-4 transition"><i class="fas fa-paper-plane"></i></button>
+                </div>
+            </div>
+
+            <!-- MIDDLE: Multi-Agent Thoughts (see each model's reasoning) -->
+            <div class="lg:col-span-1 bg-[#0f0f17]/80 rounded-2xl border border-white/10 flex flex-col h-[65vh] lg:h-[70vh]">
+                <div class="p-3 border-b border-white/10 font-semibold"><i class="fas fa-brain text-purple-400 mr-2"></i>🧠 Agent Thoughts (visible reasoning)</div>
+                <div id="thoughtsContainer" class="flex-1 overflow-y-auto p-3 space-y-3">
+                    <div class="text-gray-500 text-sm italic text-center">⚡ Agent thoughts will appear here after each message</div>
+                </div>
+                <div class="p-2 text-xs text-gray-500 border-t border-white/10 text-center">each model's internal monologue</div>
+            </div>
+
+            <!-- RIGHT: Canvas Preview (Code like Gemini) -->
+            <div class="lg:col-span-1 bg-[#0f0f17]/80 rounded-2xl border border-white/10 flex flex-col h-[65vh] lg:h-[70vh]">
+                <div class="p-3 border-b border-white/10 flex justify-between items-center">
+                    <span class="font-semibold"><i class="fas fa-code text-emerald-400 mr-2"></i>Live Canvas Preview</span>
+                    <button id="refreshCanvasBtn" class="text-xs bg-gray-700 px-2 py-1 rounded-md"><i class="fas fa-sync-alt"></i> Render</button>
+                </div>
+                <div id="canvasArea" class="flex-1 p-2 overflow-auto bg-gray-900/50 rounded-b-2xl">
+                    <div class="canvas-preview w-full h-full min-h-[200px] flex items-center justify-center text-gray-400 text-sm border border-dashed border-gray-600 rounded-xl">
+                        <i class="fas fa-window-maximize mr-2"></i> Code preview will appear here
+                    </div>
+                </div>
+                <div class="p-2 text-xs text-gray-500 border-t border-white/10 text-center">auto-detects HTML/CSS/JS from final answer</div>
+            </div>
+        </div>
+
+        <!-- compression status + additional info -->
+        <div class="flex flex-wrap justify-between items-center text-xs text-gray-400 border-t border-white/5 pt-3">
+            <div><i class="fas fa-compress-alt mr-1"></i> <span id="compressionStatus">Smart compression idle</span></div>
+            <div><i class="fas fa-microchip"></i> multi-agent: Cat · Thinker · Coder → Orchestrator</div>
+        </div>
+    </div>
+
+    <script>
+        // ----------------------------- GLOBALS & STATE ---------------------------------
+        let conversationHistory = [];    // { role: 'user'|'assistant', content: string }
+        let compressedSummary = null;    // stored summary string from older chats
+        let currentAgentThoughts = { cat: null, thinker: null, coder: null };
+        let isLoading = false;
+        
+        // DOM elements
+        const chatDiv = document.getElementById('chatMessages');
+        const thoughtsDiv = document.getElementById('thoughtsContainer');
+        const userInput = document.getElementById('userInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const clearBtn = document.getElementById('clearChatBtn');
+        const tokenInput = document.getElementById('hfTokenInput');
+        const modelSelect = document.getElementById('modelSelect');
+        const saveSettingsBtn = document.getElementById('saveSettingsBtn');
+        const compressionSpan = document.getElementById('compressionStatus');
+        const refreshCanvasBtn = document.getElementById('refreshCanvasBtn');
+        const canvasArea = document.getElementById('canvasArea');
+        
+        // Load from localStorage
+        function loadSettings() {
+            const savedToken = localStorage.getItem('hf_token');
+            const savedModel = localStorage.getItem('hf_model');
+            if (savedToken) tokenInput.value = savedToken;
+            if (savedModel) modelSelect.value = savedModel;
+        }
+        function saveSettings() {
+            localStorage.setItem('hf_token', tokenInput.value.trim());
+            localStorage.setItem('hf_model', modelSelect.value);
+            addSystemInfo("✅ API settings saved. Ready for multi-agent magic.");
+        }
+        saveSettingsBtn.addEventListener('click', saveSettings);
+        loadSettings();
+        
+        // Helper: estimate tokens ~ chars/4
+        function estimateTokens(text) { return Math.ceil(text.length / 3.8); }
+        
+        // ---------- COMPRESSION: smart summary (Claude-like) ----------
+        async function compressConversationIfNeeded() {
+            if (conversationHistory.length < 8) return false;
+            let totalChars = conversationHistory.reduce((acc, msg) => acc + msg.content.length, 0);
+            if (totalChars < 5000 && conversationHistory.length < 12) return false; // threshold
+        
+            compressionSpan.innerText = "🧠 Compressing older context... (Claude-style summary)";
+            // keep last 4 messages, summarize everything before
+            const keepCount = 4;
+            const toSummarize = conversationHistory.slice(0, -keepCount);
+            const recent = conversationHistory.slice(-keepCount);
+            if (toSummarize.length === 0) return false;
+            
+            const summaryPrompt = `You are a compression engine. Create a concise but detailed summary of the following conversation history, preserving key facts, user requests, code topics, and decisions. Keep it under 250 words. Use third person. \n\nConversation:\n${toSummarize.map(m => `${m.role.toUpperCase()}: ${m.content.substring(0, 800)}`).join('\n')}`;
+            
+            try {
+                const summary = await callSimpleLLM(summaryPrompt, 300);
+                if (summary && !summary.includes("error")) {
+                    compressedSummary = `[Earlier Conversation Summary]: ${summary}`;
+                    // new history: summary as system-style + recent messages
+                    conversationHistory = [
+                        { role: "system", content: compressedSummary },
+                        ...recent
+                    ];
+                    compressionSpan.innerText = "✅ Chat compressed! Older context summarized (token saver)";
+                    setTimeout(() => { compressionSpan.innerText = "Smart compression active — memory retained"; }, 3000);
+                    return true;
+                }
+            } catch(e) { console.warn(e); }
+            compressionSpan.innerText = "⚠️ Compression skipped, continuing";
+            return false;
+        }
+        
+        // simple LLM call for compression & agents (returns string)
+        async function callSimpleLLM(prompt, maxTokens = 400, systemMsg = "You are a helpful AI assistant.") {
+            const token = tokenInput.value.trim();
+            if (!token) throw new Error("No HF Token");
+            const model = modelSelect.value;
+            const formatted = `<|system|>\n${systemMsg}\n<|user|>\n${prompt}\n<|assistant|>\n`;
+            const resp = await fetch(`https://api-inference.huggingface.co/models/${model}`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ inputs: formatted, parameters: { max_new_tokens: maxTokens, temperature: 0.7, return_full_text: false } })
+            });
+            if (!resp.ok) throw new Error(`API error ${resp.status}`);
+            const data = await resp.json();
+            if (data.error) throw new Error(data.error);
+            return data[0]?.generated_text?.trim() || "Sorry, empty response.";
+        }
+        
+        // Main call: multi-agent flow (cat, thinker, coder thoughts + final orchestrator)
+        async function runMultiAgentFlow(userMessage) {
+            if (isLoading) return;
+            isLoading = true;
+            sendBtn.disabled = true;
+            // display user message immediately
+            addMessageToChat('user', userMessage);
+            userInput.value = '';
+            
+            // 1. compress if needed
+            await compressConversationIfNeeded();
+            
+            // Build context for agents: recent history (last 6 messages) + compressedSummary if any
+            let contextStr = "";
+            if (compressedSummary) contextStr += `${compressedSummary}\n\n`;
+            const recentContext = conversationHistory.slice(-6).map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n');
+            contextStr += `Recent conversation:\n${recentContext}\n\nCurrent user query: "${userMessage}"`;
+            
+            // Define agent system prompts
+            const catSys = "You are CAT-AI, a mystical cat genius. Answer with curiosity, wit, meows, and cat metaphors. Keep it fun, but helpful. Include purrs and pawsitive vibes. Provide insights like a fluffy oracle.";
+            const thinkerSys = "You are LOGIC-THINKER, analytical agent. Break down the user's request, identify core problems, constraints, edge cases. Provide step-by-step reasoning, highlight important nuances. Concise but deep.";
+            const coderSys = "You are CODER-WHISKER, expert programmer. Write precise code solutions (if relevant), explain architecture, note best practices, and output code blocks. Prefer HTML/CSS/JS or Python depending on request. Use markdown code fences.";
+            
+            // clear previous thoughts
+            currentAgentThoughts = { cat: null, thinker: null, coder: null };
+            renderThoughts();
+            showThinkingPlaceholders();
+            
+            // call agents in parallel
+            const agentPromises = [
+                callSimpleLLM(contextStr, 600, catSys).then(res => ({ agent: 'cat', text: res })).catch(e => ({ agent: 'cat', text: `🐱 error: ${e.message}` })),
+                callSimpleLLM(contextStr, 550, thinkerSys).then(res => ({ agent: 'thinker', text: res })).catch(e => ({ agent: 'thinker', text: `⚠️ error: ${e.message}` })),
+                callSimpleLLM(contextStr, 700, coderSys).then(res => ({ agent: 'coder', text: res })).catch(e => ({ agent: 'coder', text: `💻 error: ${e.message}` }))
+            ];
+            
+            const results = await Promise.all(agentPromises);
+            for (let r of results) {
+                if (r.agent === 'cat') currentAgentThoughts.cat = r.text;
+                if (r.agent === 'thinker') currentAgentThoughts.thinker = r.text;
+                if (r.agent === 'coder') currentAgentThoughts.coder = r.text;
+                renderThoughts();
+            }
+            
+            // Orchestrator: combines three thoughts into final assistant answer
+            const orchestratorPrompt = `You are the ORCHESTRATOR agent. You have received three distinct agent perspectives on the user query. Synthesize them into a final, comprehensive, friendly answer. If code is needed, include it. Combine the cat charm, analytical depth, and coding expertise. Keep answer clear, markdown-friendly, and actionable.
+            
+            === CAT AGENT THOUGHT ===
+            ${currentAgentThoughts.cat || "No cat input"}
+            
+            === THINKER AGENT THOUGHT ===
+            ${currentAgentThoughts.thinker || "No thinker input"}
+            
+            === CODER AGENT THOUGHT ===
+            ${currentAgentThoughts.coder || "No coder input"}
+            
+            User original message: "${userMessage}"
+            Provide final output.`;
+            
+            let finalAnswer = "";
+            try {
+                finalAnswer = await callSimpleLLM(orchestratorPrompt, 1000, "You are a master orchestrator that produces final response.");
+            } catch(e) { finalAnswer = `✨ Multi-agent synthesis error: ${e.message}. But the cat agents gave their best! 🐱`; }
+            
+            if (!finalAnswer) finalAnswer = "Purr... the agents are napping. Try again.";
+            addMessageToChat('assistant', finalAnswer);
+            conversationHistory.push({ role: 'user', content: userMessage });
+            conversationHistory.push({ role: 'assistant', content: finalAnswer });
+            
+            // auto canvas preview from finalAnswer
+            extractAndRenderCodePreview(finalAnswer);
+            isLoading = false;
+            sendBtn.disabled = false;
+        }
+        
+        // Helper: display chat messages
+        function addMessageToChat(role, content) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `fade-in ${role === 'user' ? 'message-bubble-user self-end bg-gray-800' : 'message-bubble-assistant self-start bg-gray-800/70'} max-w-[90%] p-3 rounded-2xl text-sm`;
+            msgDiv.innerHTML = `<div class="font-semibold text-xs opacity-70 mb-1">${role === 'user' ? '🧑 You' : '🐱 NekoMind'}</div><div class="whitespace-pre-wrap break-words">${formatMessage(content)}</div>`;
+            chatDiv.appendChild(msgDiv);
+            chatDiv.scrollTop = chatDiv.scrollHeight;
+            if (role === 'assistant') {
+                extractAndRenderCodePreview(content);
+            }
+        }
+        
+        function formatMessage(text) {
+            // basic markdown style for code blocks
+            return text.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+                return `<pre class="bg-black/50 p-2 rounded-lg overflow-x-auto text-xs"><code class="language-${lang}">${escapeHtml(code)}</code></pre>`;
+            }).replace(/\n/g, '<br>');
+        }
+        function escapeHtml(str) { return str.replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+        
+        function addSystemInfo(msg) {
+            const sysDiv = document.createElement('div');
+            sysDiv.className = 'text-center text-xs text-gray-400 italic my-1';
+            sysDiv.innerText = `🔹 ${msg}`;
+            chatDiv.appendChild(sysDiv);
+            chatDiv.scrollTop = chatDiv.scrollHeight;
+        }
+        
+        // render agent thoughts panel
+        function renderThoughts() {
+            thoughtsDiv.innerHTML = '';
+            const agents = [
+                { name: '🐱 CAT AGENT (purr-spective)', thought: currentAgentThoughts.cat, color: 'border-amber-400', icon: 'fa-cat' },
+                { name: '🧠 THINKER AGENT (deep analysis)', thought: currentAgentThoughts.thinker, color: 'border-blue-400', icon: 'fa-brain' },
+                { name: '💻 CODER AGENT (code wizard)', thought: currentAgentThoughts.coder, color: 'border-emerald-400', icon: 'fa-code' }
+            ];
+            for (let a of agents) {
+                const card = document.createElement('div');
+                card.className = `thought-card bg-gray-800/60 rounded-xl p-3 ${a.color} border-l-4 fade-in`;
+                card.innerHTML = `<div class="flex items-center gap-2 text-sm font-bold mb-2"><i class="fas ${a.icon}"></i> ${a.name}</div>
+                                  <div class="text-xs text-gray-300 whitespace-pre-wrap max-h-36 overflow-y-auto">${a.thought ? escapeHtml(a.thought) : '<span class="italic text-gray-500">⏳ thinking...</span>'}</div>`;
+                thoughtsDiv.appendChild(card);
+            }
+            thoughtsDiv.scrollTop = thoughtsDiv.scrollHeight;
+        }
+        
+        function showThinkingPlaceholders() {
+            currentAgentThoughts = { cat: null, thinker: null, coder: null };
+            renderThoughts();
+        }
+        
+        // CODE CANVAS PREVIEW (Gemini-like)
+        function extractAndRenderCodePreview(text) {
+            if (!text) return;
+            const codeBlockRegex = /```(html|html|htm|javascript|js|css|xml)?\s*\n([\s\S]*?)```/gi;
+            let match;
+            let fullCode = null;
+            let language = '';
+            while ((match = codeBlockRegex.exec(text)) !== null) {
+                let lang = match[1] ? match[1].toLowerCase() : '';
+                let code = match[2];
+                if (lang === 'html' || (code.includes('<html') || code.includes('<div') || code.includes('<body')) && !fullCode) {
+                    fullCode = code;
+                    language = 'html';
+                    break;
+                } else if (lang === 'javascript' || lang === 'js') {
+                    fullCode = `<html><body><script>${code}<\/script></body></html>`;
+                    language = 'js';
+                    break;
+                } else if (lang === 'css') {
+                    fullCode = `<html><style>${code}</style><body><div class="preview">CSS Preview</div></body></html>`;
+                    break;
+                }
+                if (!fullCode && code.includes('<')) { fullCode = code; language='html'; }
+            }
+            if (fullCode) {
+                renderCanvasPreview(fullCode);
+            } else if (text.includes("```")) {
+                // fallback: try to build simple container
+                renderCanvasPreview(`<div class="p-4 text-gray-200 bg-gray-800 rounded">✨ Code preview not auto-detected, but AI produced code blocks. Use "Render" button to attempt.</div>`);
+            } else {
+                renderCanvasPreview(`<div class="flex items-center justify-center h-full text-gray-400"><i class="fas fa-eye-slash mr-2"></i> No code block in latest answer. Ask for HTML/JS demo!</div>`);
+            }
+        }
+        
+        function renderCanvasPreview(htmlContent) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'canvas-preview w-full h-full min-h-[280px]';
+            const iframe = document.createElement('iframe');
+            iframe.className = 'w-full h-full bg-white rounded-xl border-0';
+            iframe.srcdoc = `
+                <!DOCTYPE html>
+                <html>
+                <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><style>body { margin: 0; padding: 1rem; font-family: system-ui; background: #fef9e8; }</style></head>
+                <body>${htmlContent}</body>
+                </html>
+            `;
+            wrapper.appendChild(iframe);
+            canvasArea.innerHTML = '';
+            canvasArea.appendChild(wrapper);
+        }
+        
+        function manualRefreshCanvas() {
+            const lastAssistantMsg = [...conversationHistory].reverse().find(m => m.role === 'assistant');
+            if (lastAssistantMsg) extractAndRenderCodePreview(lastAssistantMsg.content);
+            else canvasArea.innerHTML = '<div class="flex items-center justify-center h-full text-gray-400">No assistant message yet</div>';
+        }
+        
+        // clear chat
+        function clearChat() {
+            conversationHistory = [];
+            compressedSummary = null;
+            chatDiv.innerHTML = '<div class="text-center text-gray-500 text-sm">✨ Chat cleared. Start fresh with cat agents!</div>';
+            currentAgentThoughts = { cat: null, thinker: null, coder: null };
+            renderThoughts();
+            canvasArea.innerHTML = '<div class="flex items-center justify-center h-full text-gray-400 text-sm border border-dashed rounded-xl"><i class="fas fa-paintbrush-pencil mr-2"></i> Canvas ready for code preview</div>';
+            compressionSpan.innerText = "Smart compression idle";
+            addSystemInfo("🧹 Memory cleared. Multi-agent council reset.");
+        }
+        
+        // event binding
+        sendBtn.addEventListener('click', () => {
+            const msg = userInput.value.trim();
+            if (!msg || isLoading) return;
+            runMultiAgentFlow(msg);
+        });
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendBtn.click();
+            }
+        });
+        clearBtn.addEventListener('click', clearChat);
+        refreshCanvasBtn.addEventListener('click', manualRefreshCanvas);
+        
+        // welcome message + default token reminder
+        window.addEventListener('load', () => {
+            if (!localStorage.getItem('hf_token')) {
+                addSystemInfo("🔑 Please enter your Hugging Face token (free) and click Save. Get one at huggingface.co/settings/tokens (free inference).");
+            } else {
+                addSystemInfo("🐱 Multi‑agent NekoMind ready! Ask anything, see each agent's thoughts + live code canvas.");
+            }
+            // prefill sample instruction
+            userInput.placeholder = "e.g., 'Create an interactive cat animation with HTML/CSS' or 'Explain recursion with a purr'";
+        });
+    </script>
+</body>
+</html>
